@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game Hub - Crates & Mini Games</title>
+<style>
+body { font-family: Arial, sans-serif; background: #222; color: #fff; text-align: center; margin:0; padding:0; }
+h1,h2 { margin:10px 0; }
+#coins { font-size:22px; margin:10px; }
+.packs { display:flex; flex-wrap:wrap; justify-content:center; }
+.packWrapper { display:flex; flex-direction:column; align-items:center; margin:10px; }
+.pack { background:#444; border-radius:12px; padding:20px; width:120px; cursor:pointer; }
+.pack:hover { background:#666; }
+.infoBtn { margin-top:5px; cursor:pointer; background:#333; color:#fff; border:none; border-radius:50%; width:30px; height:30px; }
+#result { margin-top:20px; font-size:20px; }
+.character { margin:5px 0; padding:10px; border-radius:8px; background:#333; }
+.sell { background:crimson; color:white; padding:6px 12px; margin-left:10px; border:none; border-radius:6px; cursor:pointer; }
+#inventory { margin:20px; }
+
+#confirmPopup, #infoPopup, #gameOverPopup { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); align-items:center; justify-content:center; }
+#confirmBox, #infoBox, #gameOverBox { background:#333; padding:20px; border-radius:10px; max-width:90%; }
+#confirmBox button, #infoBox button, #gameOverBox button { margin:10px; padding:8px 14px; border-radius:6px; border:none; cursor:pointer; }
+.yes { background:lime; }
+.no { background:red; color:white; }
+
+#games { margin-top:20px; }
+canvas { background:#000; border:2px solid #fff; margin:10px auto; display:none; touch-action:none; }
+
+.scoreDisplay { position:absolute; top:10px; left:10px; font-size:16px; }
+
+#drawingControls { margin-bottom:10px; }
+#drawingControls button { margin:5px; padding:6px 12px; border-radius:6px; border:none; cursor:pointer; background:#444; color:white; }
+</style>
+</head>
+<body>
+
+<h1>🎁 Game Hub</h1>
+<div id="coins">Coins: 1000</div>
+
+<h2>Choose a Pack (500 coins)</h2>
+<div class="packs">
+  <div class="packWrapper">
+    <div class="pack" onclick="openPack('Food')">🥗 Food</div>
+    <button class="infoBtn" onclick="showInfo('Food')">?</button>
+  </div>
+  <div class="packWrapper">
+    <div class="pack" onclick="openPack('Medieval')">⚔ Medieval</div>
+    <button class="infoBtn" onclick="showInfo('Medieval')">?</button>
+  </div>
+  <div class="packWrapper">
+    <div class="pack" onclick="openPack('Colors')">🎨 Colors</div>
+    <button class="infoBtn" onclick="showInfo('Colors')">?</button>
+  </div>
+  <div class="packWrapper">
+    <div class="pack" onclick="openPack('Bathroom')">🚽 Bathroom</div>
+    <button class="infoBtn" onclick="showInfo('Bathroom')">?</button>
+  </div>
+  <div class="packWrapper">
+    <div class="pack" onclick="openPack('Planets')">🪐 Planets</div>
+    <button class="infoBtn" onclick="showInfo('Planets')">?</button>
+  </div>
+</div>
+
+<div id="result"></div>
+
+<h2>📦 Inventory</h2>
+<div id="inventory"></div>
+
+<div id="confirmPopup">
+  <div id="confirmBox">
+    <p id="confirmText"></p>
+    <button class="yes" onclick="confirmSell()">Yes</button>
+    <button class="no" onclick="cancelSell()">No</button>
+  </div>
+</div>
+
+<div id="infoPopup">
+  <div id="infoBox">
+    <p id="infoText"></p>
+    <button onclick="closeInfo()">Close</button>
+  </div>
+</div>
+
+<div id="gameOverPopup">
+  <div id="gameOverBox">
+    <p id="gameOverText"></p>
+    <button onclick="closeGameOver()">Close</button>
+  </div>
+</div>
+
+<hr>
+<h2>🎮 Mini Games (earn coins)</h2>
+<div id="games">
+  <button onclick="startPingPong()">🏓 Ping Pong</button>
+  <button onclick="startArchery()">🏹 Archery</button>
+  <div id="drawingControls">
+    <button onclick="startDrawing()">🎨 Drawing</button>
+    <button onclick="clearDrawing()">🧹 Clear Drawing</button>
+  </div>
+</div>
+
+<canvas id="pong" width="400" height="300"></canvas>
+<canvas id="archery" width="400" height="300"></canvas>
+<canvas id="drawing" width="400" height="300"></canvas>
+
+<script>
+let coins=localStorage.getItem('coins')?parseInt(localStorage.getItem('coins')):1000;
+let inventory=localStorage.getItem('inventory')?JSON.parse(localStorage.getItem('inventory')):[];
+let pendingSell=null;
+let activeGameTime=0;
+let activeGameTimer=null;
+
+const rarities=[
+{name:"Common",chance:50,value:50},
+{name:"Uncommon",chance:35,value:100},
+{name:"Rare",chance:10,value:500},
+{name:"Legendary",chance:4,value:2000},
+{name:"EXOTIC",chance:1,value:10000}
+];
+
+const packs={
+"Food": {Common:"🍎 Apple",Uncommon:"🍌 Banana",Rare:"🍉 Watermelon",Legendary:"🥝 Kiwi",EXOTIC:"🐉 DragonFruit"},
+"Medieval": {Common:"👨‍🌾 Peasant",Uncommon:"🐴 Horse",Rare:"🛡 Knight",Legendary:"👑 Queen",EXOTIC:"🤴 King"},
+"Colors": {Common:"🔵 Blue",Uncommon:"🔴 Red",Rare:"🟣 Purple",Legendary:"⚪ Silver",EXOTIC:"🟡 Gold"},
+"Bathroom": {Common:"🚽 Toilet",Uncommon:"🚰 Sink",Rare:"🚿 Shower",Legendary:"🧻 Toilet Paper",EXOTIC:"🧼 Soap"},
+"Planets": {Common:"🌍 Earth",Uncommon:"🔴 Mars",Rare:"🌑 Mercury",Legendary:"🪐 Saturn",EXOTIC:"🔵 Neptune"}
+};
+
+let pongHighScore=localStorage.getItem('pongHighScore')?parseInt(localStorage.getItem('pongHighScore')):0;
+let archeryHighScore=localStorage.getItem('archeryHighScore')?parseInt(localStorage.getItem('archeryHighScore')):0;
+
+updateCoins();
+renderInventory();
+
+function updateCoins(){document.getElementById("coins").textContent="Coins: "+coins; localStorage.setItem('coins',coins);}
+function saveInventory(){localStorage.setItem('inventory',JSON.stringify(inventory));}
+function saveHighScores(){localStorage.setItem('pongHighScore',pongHighScore); localStorage.setItem('archeryHighScore',archeryHighScore);}
+
+function openPack(type){
+  if(coins<500){ document.getElementById("result").innerHTML="❌ Not enough coins!"; return;}
+  coins-=500; updateCoins();
+  let rarity=getRarity();
+  let character=packs[type][rarity];
+  inventory.push({pack:type,rarity:rarity,name:character});
+  saveInventory();
+  document.getElementById("result").innerHTML=`🎉 You got a <b>${rarity}</b> ${character}!`;
+  renderInventory();
+}
+
+function getRarity(){let roll=Math.random()*100,sum=0;for(let r of rarities){sum+=r.chance;if(roll<=sum) return r.name;} return "Common";}
+function renderInventory(){let inv=document.getElementById("inventory"); inv.innerHTML=""; inventory.forEach((item,i)=>{let div=document.createElement("div"); div.className="character"; div.innerHTML=`${item.name} (${item.rarity}) - ${item.pack} <button class="sell" onclick="askSell(${i})">Sell</button>`; inv.appendChild(div);});}
+function askSell(index){pendingSell=index; let item=inventory[index]; let rarityInfo=rarities.find(r=>r.name===item.rarity); document.getElementById("confirmText").innerText=`Sell ${item.name} (${item.rarity}) for ${rarityInfo.value} coins?`; document.getElementById("confirmPopup").style.display="flex";}
+function confirmSell(){ let item=inventory[pendingSell]; let rarityInfo=rarities.find(r=>r.name===item.rarity); coins+=rarityInfo.value; updateCoins(); inventory.splice(pendingSell,1); renderInventory(); saveInventory(); cancelSell(); }
+function cancelSell(){pendingSell=null; document.getElementById("confirmPopup").style.display="none";}
+function showInfo(pack){let info=`📦 ${pack} Pack:\n\n`; for(let r of rarities){info+=`${r.name} (${r.chance}%): ${packs[pack][r.name]}\n`; } document.getElementById("infoText").innerText=info; document.getElementById("infoPopup").style.display="flex";}
+function closeInfo(){document.getElementById("infoPopup").style.display="none";}
+function showGameOver(text){document.getElementById("gameOverText").innerText=text; document.getElementById("gameOverPopup").style.display="flex";}
+function closeGameOver(){document.getElementById("gameOverPopup").style.display="none"; hideCanvases();}
+
+setInterval(()=>{ coins+=100; updateCoins(); },60000);
+
+function hideCanvases(){ document.querySelectorAll("canvas").forEach(c=>c.style.display="none"); }
+
+// --- Ping Pong ---
+function startPingPong(){
+  hideCanvases();
+  let canvas=document.getElementById("pong"), ctx=canvas.getContext("2d"); canvas.style.display="block";
+  let ball={x:200,y:150,vx:3,vy:3,r:8}, paddle={x:160,y:280,w:80,h:10};
+  let score=0; let speedMultiplier=1; activeGameTime=0;
+  if(activeGameTimer) clearInterval(activeGameTimer);
+  activeGameTimer=setInterval(()=>{activeGameTime++; if(activeGameTime%60===0){coins+=100; updateCoins();}},1000);
+
+  canvas.ontouchmove=function(e){ let t=e.touches[0]; paddle.x=t.clientX-canvas.getBoundingClientRect().left-paddle.w/2; if(paddle.x<0)paddle.x=0; if(paddle.x+paddle.w>400)paddle.x=400-paddle.w; e.preventDefault();};
+
+  function loop(){
+    ctx.fillStyle="#000"; ctx.fillRect(0,0,400,300);
+    ctx.fillStyle="white"; ctx.fillText("Score: "+score+" High: "+pongHighScore,10,20);
+
+    ball.x+=ball.vx*speedMultiplier; ball.y+=ball.vy*speedMultiplier;
+
+    if(ball.x<0||ball.x>400) ball.vx*=-1;
+    if(ball.y<0) ball.vy*=-1;
+
+    if(ball.y+ball.r>paddle.y && ball.x>paddle.x && ball.x<paddle.x+paddle.w){
+      ball.vy*=-1; score+=10; coins+=10; updateCoins(); speedMultiplier*=1.05;
+    }
+
+    if(ball.y>300){ if(score>pongHighScore) pongHighScore=score; saveHighScores(); showGameOver("Ping Pong Over!\nScore: "+score+"\nHigh: "+pongHighScore); return; }
+
+    ctx.fillStyle="white"; ctx.fillRect(paddle.x,paddle.y,paddle.w,paddle.h);
+    ctx.beginPath(); ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2); ctx.fill();
+
+    requestAnimationFrame(loop);
+  } loop();
+}
+
+// --- Archery ---
+function startArchery(){
+  hideCanvases();
+  let canvas=document.getElementById("archery"), ctx=canvas.getContext("2d"); canvas.style.display="block";
+  let arrow=null, pulling=false, startX=0, startY=0;
+  let target={x:350,y:150,r:30,dir:1}; 
+  let score=0; activeGameTime=0;
+  if(activeGameTimer) clearInterval(activeGameTimer);
+  activeGameTimer=setInterval(()=>{activeGameTime++; if(activeGameTime%60===0){coins+=100; updateCoins();}},1000);
+
+  canvas.ontouchstart=e=>{ pulling=true; let t=e.touches[0]; startX=t.clientX-canvas.getBoundingClientRect().left; startY=t.clientY-canvas.getBoundingClientRect().top; };
+  canvas.ontouchend=e=>{
+    if(pulling){
+      pulling=false;
+      let t=e.changedTouches[0]; let endX=t.clientX-canvas.getBoundingClientRect().left; let endY=t.clientY-canvas.getBoundingClientRect().top;
+      let dx=endX-50; let dy=endY-150; let dist=Math.hypot(dx,dy); let speed=Math.min(dist/5,15);
+      let angle=Math.atan2(dy,dx);
+      arrow={x:50,y:150,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed};
+    }
+  };
+
+  function loop(){
+    ctx.fillStyle="#000"; ctx.fillRect(0,0,400,300);
+    ctx.fillStyle="white"; ctx.fillText("Score: "+score+" High: "+archeryHighScore,10,20);
+
+    target.y+=target.dir*2; if(target.y>270||target.y<30) target.dir*=-1;
+
+    ctx.fillStyle="red"; ctx.beginPath(); ctx.arc(target.x,target.y,target.r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="white"; ctx.beginPath(); ctx.arc(target.x,target.y,target.r*2/3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="blue"; ctx.beginPath(); ctx.arc(target.x,target.y,target.r/3,0,Math.PI*2); ctx.fill();
+
+    if(arrow){
+      arrow.x+=arrow.vx; arrow.y+=arrow.vy;
+      ctx.fillStyle="yellow"; ctx.fillRect(arrow.x,arrow.y,10,2);
+
+      let dist=Math.hypot(arrow.x-target.x, arrow.y-target.y);
+      if(dist<target.r){
+        let reward=Math.max(50,Math.floor(500/dist)); score+=reward; coins+=reward; updateCoins(); arrow=null;
+      } else if(arrow.x>400 || arrow.y<0 || arrow.y>300){ arrow=null; }
+    }
+
+    requestAnimationFrame(loop);
+  } loop();
+}
+
+// --- Drawing ---
+function startDrawing(){
+  hideCanvases();
+  let canvas=document.getElementById("drawing"), ctx=canvas.getContext("2d"); canvas.style.display="block";
+  ctx.fillStyle="white"; ctx.fillText("Draw with red! Earn coins for time",60,20);
+  let drawing=false;
+  activeGameTime=0; if(activeGameTimer) clearInterval(activeGameTimer);
+  activeGameTimer=setInterval(()=>{activeGameTime++; if(activeGameTime%60===0){coins+=100; updateCoins();}},1000);
+
+  canvas.ontouchstart=e=>{ drawing=true; drawTouch(e); };
+  canvas.ontouchmove=e=>{ if(drawing) drawTouch(e); e.preventDefault(); };
+  canvas.ontouchend=e=>{ drawing=false; };
+  function drawTouch(e){ for(let t of e.touches){ let x=t.clientX-canvas.getBoundingClientRect().left, y=t.clientY-canvas.getBoundingClientRect().top; ctx.fillStyle="red"; ctx.fillRect(x,y,4,4); } }
+}
+
+function clearDrawing(){
+  let canvas=document.getElementById("drawing"), ctx=canvas.getContext("2d");
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+}
+</script>
+</body>
+</html>
